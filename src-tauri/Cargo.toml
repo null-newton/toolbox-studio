@@ -1,6 +1,6 @@
 [package]
 name = "toolbox-studio"
-version = "1.0.0"
+version = "1.1.0"
 description = "Toolbox Studio — a desktop app that bundles small productivity tools (Bulk Scanner, …)"
 edition = "2021"
 
