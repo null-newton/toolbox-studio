@@ -1,8 +1,8 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Bulk Scanner",
+  "productName": "Toolbox Studio",
   "version": "../package.json",
-  "identifier": "com.zacsvae.bulkscanner",
+  "identifier": "com.zacsvae.toolboxstudio",
   "build": {
     "beforeDevCommand": "npm run dev",
     "devUrl": "http://localhost:1420",
@@ -12,7 +12,7 @@
   "app": {
     "windows": [
       {
-        "title": "Bulk Scanner",
+        "title": "Toolbox Studio",
         "width": 1320,
         "height": 900,
         "minWidth": 900,
@@ -28,7 +28,7 @@
     "active": true,
     "targets": "all",
     "category": "Productivity",
-    "shortDescription": "Scan batches of documents into named PDFs",
+    "shortDescription": "Small desktop tools in one app",
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",
@@ -46,7 +46,7 @@
     "updater": {
       "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEYwRDlGN0MyQUM1MDY2NDkKUldSSlpsQ3N3dmZaOElSUk84VXhNL3FuanNEdHoxakV6M21JRTNxNDNoYXVuWmdEWTFMTy80MVkK",
       "endpoints": [
-        "https://github.com/null-newton/bulk-scanner/releases/latest/download/latest.json"
+        "https://github.com/null-newton/toolbox-studio/releases/latest/download/latest.json"
       ],
       "windows": {
         "installMode": "passive"

@@ -20,9 +20,9 @@ if (sh(`git tag -l v${next}`)) die(`tag v${next} already exists`)
 
 const edit = (f, fn) => { const s = readFileSync(f, 'utf8'), o = fn(s); if (o === s) die(`could not update ${f}`); if (!dry) writeFileSync(f, o) }
 edit('package.json', (s) => s.replace(`"version": "${cur}"`, `"version": "${next}"`))
-edit('package-lock.json', (s) => s.replace(new RegExp(`("name": "bulk-scanner",\\s*"version": )"${cur}"`, 'g'), `$1"${next}"`))
+edit('package-lock.json', (s) => s.replace(new RegExp(`("name": "toolbox-studio",\\s*"version": )"${cur}"`, 'g'), `$1"${next}"`))
 edit('src-tauri/Cargo.toml', (s) => s.replace(/^version = ".*"$/m, `version = "${next}"`))
-edit('src-tauri/Cargo.lock', (s) => s.replace(/(name = "bulk-scanner"\r?\nversion = )".*"/, `$1"${next}"`))
+edit('src-tauri/Cargo.lock', (s) => s.replace(/(name = "toolbox-studio"\r?\nversion = )".*"/, `$1"${next}"`))
 
 console.log(`${cur} → ${next}${dry ? ' (dry run, nothing written)' : ''}`)
 run('git add package.json package-lock.json src-tauri/Cargo.toml src-tauri/Cargo.lock')

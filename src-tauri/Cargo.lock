@@ -212,8 +212,8 @@ dependencies = [
 ]
 
 [[package]]
-name = "bulk-scanner"
-version = "1.0.3"
+name = "toolbox-studio"
+version = "1.0.0"
 dependencies = [
  "base64 0.22.1",
  "if-addrs",

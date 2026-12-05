@@ -1,11 +1,11 @@
 [package]
-name = "bulk-scanner"
-version = "1.0.3"
-description = "Bulk Scanner — scan batches from network (AirScan/eSCL) scanners into named PDFs"
+name = "toolbox-studio"
+version = "1.0.0"
+description = "Toolbox Studio — a desktop app that bundles small productivity tools (Bulk Scanner, …)"
 edition = "2021"
 
 [lib]
-name = "bulk_scanner_lib"
+name = "toolbox_studio_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]

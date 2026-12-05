@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { ArrowLeft, ChevronDown, Combine, Crop, Download, FolderInput, Scissors, Wand2, ArrowRight, Calendar, ChevronLeft, ChevronRight, Clock, Copy, FileArchive, FileDown, FilePlus2, FolderOpen, Hash, Keyboard, Loader2, Pencil, Plus, Printer, RefreshCw, RotateCw, ScanLine, Square, TextCursorInput, Trash2, Type, X } from 'lucide-react'
-import { useLang, useT } from './i18n'
-import { useUpdater } from './updater'
-import { buildPdf, buildZip, download } from './pdf-zip'
+import { ArrowLeft, ChevronDown, Combine, Crop, FolderInput, Scissors, Wand2, ArrowRight, Calendar, ChevronLeft, ChevronRight, Clock, Copy, FileArchive, FileDown, FilePlus2, FolderOpen, Hash, Keyboard, Loader2, Pencil, Plus, Printer, RefreshCw, RotateCw, ScanLine, Square, TextCursorInput, Trash2, Type, X } from 'lucide-react'
+import { useLang, useT } from '../../shared/i18n'
+import { useToolHost } from '../../shell/host'
+import { buildPdf, buildZip, download } from '../../shared/pdf-zip'
 import { native, capabilities, cropPage, listScanners, runScan, uid, type Caps, type ColorMode, type Page, type Scanner, type Source } from './scanner'
 import { deleteSession, getSession, listSessions, newSession, putSession, type Doc, type Session } from './store'
 
@@ -11,7 +11,7 @@ const STR = {
   en: {
     intro: 'Scan many documents in one session. Each scan is named by your own rules and everything stays on this computer — save the whole batch as a ZIP of PDFs.',
     loading: 'Opening your scan session…', scanner: 'Scanner', refresh: 'Search network', addIp: 'Add by IP', ipPh: '192.168.1.42',
-    online: (n: number) => `${n} scanner${n === 1 ? '' : 's'} found`, none: 'No scanners found', browserOnly: 'Browser preview — demo scanner only, open the app for real scanners', update: (v: string) => `Update to ${v}`, updating: 'Updating…', updateFail: 'Update failed', updateHint: 'Downloads the new version and restarts the app', searching: 'Searching for scanners…', add: 'Add',
+    online: (n: number) => `${n} scanner${n === 1 ? '' : 's'} found`, none: 'No scanners found', browserOnly: 'Browser preview — demo scanner only, open the app for real scanners', searching: 'Searching for scanners…', add: 'Add',
     source: 'Source', flatbed: 'Flatbed', feeder: 'Feeder', duplex: 'Duplex', color: 'Colour', mode: { color: 'Colour', gray: 'Grey', bw: 'B&W' }, dpi: 'Resolution', skipBlank: 'Skip blank pages', moveTo: 'Move to', mergeInto: 'Merge into', split: 'Split here', splitHint: 'Start a new file from this page', cropPage: 'Crop page', applyCrop: 'Apply crop', cropHint: 'Drag over the page to select the area to keep', cleanup: 'Clean-up', autoRotate: 'Turn pages upright', straighten: 'Straighten crooked pages', crop: 'Crop to the document (flatbed)', cleanupHint: 'Applied to each page as it is scanned. Upright detection works on pages with text.', fixed: (n: number) => `${n} page${n === 1 ? '' : 's'} auto-fixed`,
     scan: 'Scan pages', scanning: (n: number) => n > 1 ? `Scanning… ${n - 1} received` : 'Scanning…', stop: 'Stop', newScan: 'Finish & new scan', current: 'Current scan', pages: (n: number) => `${n} page${n === 1 ? '' : 's'}`,
     skipped: (n: number) => `${n} blank page${n === 1 ? '' : 's'} skipped`, empty: 'No pages yet. Put a document on the scanner and press Scan.', namePreview: 'Will be saved as', dragHint: 'Drag to reorder · click to view',
@@ -26,7 +26,7 @@ const STR = {
   nl: {
     intro: 'Scan veel documenten in één sessie. Elke scan krijgt een naam volgens je eigen regels en alles blijft op deze computer — bewaar alles als ZIP met PDF\'s.',
     loading: 'Je scansessie openen…', scanner: 'Scanner', refresh: 'Netwerk doorzoeken', addIp: 'Toevoegen via IP', ipPh: '192.168.1.42',
-    online: (n: number) => `${n} scanner${n === 1 ? '' : 's'} gevonden`, none: 'Geen scanners gevonden', browserOnly: 'Browservoorbeeld — alleen demoscanner, open de app voor echte scanners', update: (v: string) => `Bijwerken naar ${v}`, updating: 'Bijwerken…', updateFail: 'Bijwerken mislukt', updateHint: 'Downloadt de nieuwe versie en herstart de app', searching: 'Scanners zoeken…', add: 'Toevoegen',
+    online: (n: number) => `${n} scanner${n === 1 ? '' : 's'} gevonden`, none: 'Geen scanners gevonden', browserOnly: 'Browservoorbeeld — alleen demoscanner, open de app voor echte scanners', searching: 'Scanners zoeken…', add: 'Toevoegen',
     source: 'Bron', flatbed: 'Glasplaat', feeder: 'Invoer', duplex: 'Dubbelzijdig', color: 'Kleur', mode: { color: 'Kleur', gray: 'Grijs', bw: 'Z/W' }, dpi: 'Resolutie', skipBlank: 'Lege pagina\'s overslaan', moveTo: 'Verplaatsen naar', mergeInto: 'Samenvoegen met', split: 'Hier splitsen', splitHint: 'Begin vanaf deze pagina een nieuw bestand', cropPage: 'Pagina bijsnijden', applyCrop: 'Bijsnijden', cropHint: 'Sleep over de pagina om het deel te kiezen dat je wilt houden', cleanup: 'Opschonen', autoRotate: 'Pagina\'s rechtop zetten', straighten: 'Scheve pagina\'s rechtzetten', crop: 'Bijsnijden tot het document (glasplaat)', cleanupHint: 'Wordt op elke pagina toegepast tijdens het scannen. Rechtop zetten werkt op pagina\'s met tekst.', fixed: (n: number) => `${n} pagina${n === 1 ? '' : '\'s'} automatisch verbeterd`,
     scan: 'Pagina\'s scannen', scanning: (n: number) => n > 1 ? `Scannen… ${n - 1} ontvangen` : 'Scannen…', stop: 'Stoppen', newScan: 'Afronden & nieuwe scan', current: 'Huidige scan', pages: (n: number) => `${n} pagina${n === 1 ? '' : '\'s'}`,
     skipped: (n: number) => `${n} lege pagina${n === 1 ? '' : '\'s'} overgeslagen`, empty: 'Nog geen pagina\'s. Leg een document op de scanner en druk op Scannen.', namePreview: 'Wordt opgeslagen als', dragHint: 'Sleep om te ordenen · klik om te bekijken',
@@ -93,7 +93,7 @@ const head = 'flex items-center justify-between px-3 pb-1 pt-3 text-[11px] font-
 const fmtWhen = (ms: number, lang: string) => new Date(ms).toLocaleString(lang, { dateStyle: 'medium', timeStyle: 'short' })
 
 export function BulkScanner() {
-  const t = useT(STR), { lang, setLang } = useLang(), upd = useUpdater()
+  const t = useT(STR), { lang } = useLang(), host = useToolHost()
   const [s, setS] = useState<Settings>(loadSettings)
   const [panes, setPanes] = useState(loadPanes)
   useEffect(() => { try { localStorage.setItem(PANES_KEY, JSON.stringify(panes)) } catch { /* unavailable */ } }, [panes])
@@ -203,9 +203,13 @@ export function BulkScanner() {
 
   const keys = useRef({ scan, finish }); keys.current = { scan, finish }
   useEffect(() => {
+    if (!host.active) return
     const onKey = (e: KeyboardEvent) => { if (asking || view || ask || (e.target as HTMLElement).closest('input,select,textarea') || e.ctrlKey || e.metaKey || e.altKey) return; const k = e.key.toLowerCase(); if (k === 's') { e.preventDefault(); void keys.current.scan() } else if (k === 'n') { e.preventDefault(); keys.current.finish('new') } }
     addEventListener('keydown', onKey); return () => removeEventListener('keydown', onKey)
-  }, [asking, view, ask])
+  }, [asking, view, ask, host.active])
+  // Tell the shell while a scan runs so it holds back the app update (which restarts the app)
+  const { setBusy } = host
+  useEffect(() => { setBusy(!!scanning); return () => setBusy(false) }, [scanning, setBusy])
 
   const setBlock = (id: string, p: Partial<Block>) => setPreset({ blocks: preset.blocks.map((b) => b.id === id ? { ...b, ...p } : b) })
   const addBlock = (kind: Kind) => { const b: Block = { id: uid(), kind, ...(kind === 'date' ? { fmt: 'dmonth' } : kind === 'sep' ? { value: '_' } : kind === 'text' ? { value: '' } : kind === 'input' ? { label: '' } : kind === 'counter' ? { pad: 3 } : {}) }; setPreset({ blocks: [...preset.blocks, b] }); setSelBlock(b.id) }
@@ -370,11 +374,6 @@ export function BulkScanner() {
         {!native && <span className="shrink-0 text-ask">{t.browserOnly}</span>}
         <span className="min-w-0 flex-1 truncate">{t.namePreview} <span className="font-mono text-fg">{target}.pdf</span></span>
         <span className="flex shrink-0 items-center gap-1.5"><Keyboard className="size-3.5" />{session.current.length > 1 ? t.dragHint : t.shortcuts}</span>
-        {upd.state.kind === 'ready' && <button className="flex shrink-0 items-center gap-1 rounded bg-accent px-2 font-medium text-white hover:brightness-110 disabled:opacity-40" title={t.updateHint} disabled={!!scanning} onClick={() => void upd.install()}><Download className="size-3.5" />{t.update(upd.state.update.version)}</button>}
-        {upd.state.kind === 'installing' && <span className="flex shrink-0 items-center gap-1 text-accent"><Loader2 className="size-3.5 animate-spin" />{t.updating}{upd.state.pct !== null && ` ${upd.state.pct}%`}</span>}
-        {upd.state.kind === 'error' && <button className="shrink-0 text-red-500" title={upd.state.text} onClick={upd.dismiss}>{t.updateFail}</button>}
-        {upd.version && <span className="shrink-0">v{upd.version}</span>}
-        <span className="flex shrink-0 overflow-hidden rounded border border-line">{(['en', 'nl'] as const).map((l) => <button key={l} className={`px-1.5 uppercase ${lang === l ? 'bg-sel text-fg' : 'hover:text-fg'}`} onClick={() => setLang(l)}>{l}</button>)}</span>
       </footer>
 
       {ask && <Dialog onClose={() => setAsk(null)} onSubmit={() => { ask.ok(); setAsk(null) }} width="max-w-sm">

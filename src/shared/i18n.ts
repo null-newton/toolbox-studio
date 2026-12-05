@@ -2,7 +2,7 @@ import { createContext, useContext } from 'react'
 
 export type Lang = 'en' | 'nl'
 
-export const LANG_STORAGE_KEY = 'bulk-scanner:lang'
+export const LANG_STORAGE_KEY = 'toolbox-studio:lang'
 export const LOCALES: Record<Lang, string> = { en: 'en-US', nl: 'nl-BE' }
 
 export function detectLang(): Lang {

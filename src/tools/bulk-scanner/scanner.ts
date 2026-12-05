@@ -1,5 +1,7 @@
 // Talks to the Rust backend (mDNS discovery + eSCL scan jobs) and turns raw scans into stored pages. Dev builds add a demo scanner.
-import { Channel, invoke, isTauri } from '@tauri-apps/api/core'
+import { Channel } from '@tauri-apps/api/core'
+import { native, toolCommands } from '../../shared/native'
+export { native }
 export type Source = 'flatbed' | 'feeder' | 'duplex'
 export type ColorMode = 'color' | 'gray' | 'bw'
 export interface Scanner { id: string; name: string; model: string; host: string; port?: number; manual?: boolean; demo?: boolean }
@@ -8,11 +10,9 @@ export interface Page { id: string; blob: Blob; thumb: Blob; w: number; h: numbe
 export interface ScanOpts { source: Source; mode: ColorMode; dpi: number; skipBlank: boolean; autoRotate: boolean; straighten: boolean; crop: boolean }
 
 export const uid = () => Math.random().toString(36).slice(2, 10)
-// True inside the app window; false in a plain browser tab (UI preview: demo scanner only, no Rust backend)
-export const native = isTauri()
 const DEMO: Scanner[] = import.meta.env.DEV || !native ? [{ id: 'demo-1', name: 'Demo scanner', model: 'Simulated feeder + flatbed', host: 'demo', demo: true }] : []
-const err = (e: unknown) => new Error(typeof e === 'string' ? e : (e as Error)?.message ?? String(e))
-const call = <T,>(cmd: string, args?: Record<string, unknown>) => invoke<T>(cmd, args).catch((e) => { throw err(e) })
+// Commands of the `bulk-scanner` plugin (src-tauri/src/tools/bulk_scanner)
+const call = toolCommands('bulk-scanner')
 
 export const bridgeOnline = async () => true
 export const listScanners = async (_online: boolean, host?: string) => !native ? (host ? Promise.reject(new Error('Adding scanners by IP only works in the desktop app')) : DEMO) : [...await call<Scanner[]>('list_scanners', { host: host ?? null }), ...(host ? [] : DEMO)]
@@ -32,7 +32,7 @@ export async function runScan(scanner: Scanner, o: ScanOpts, onPage: (p: Page) =
   const job = uid(), ch = new Channel<Msg>()
   let n = 0, chain = Promise.resolve()
   ch.onmessage = (m) => { if (m.type === 'page') { onProgress(++n + 1); if (m.turned || m.skew || m.cropped) fixed++; chain = chain.then(() => take(new Blob([Uint8Array.from(atob(m.data), (c) => c.charCodeAt(0))], { type: 'image/jpeg' }), m.dpi)) } }
-  const stop = () => void invoke('cancel_scan', { job })
+  const stop = () => void call('cancel_scan', { job }).catch(() => {})
   signal.addEventListener('abort', stop)
   onProgress(1)
   try { await call('scan', { id: scanner.id, opts: { source: o.source, mode: o.mode, dpi: o.dpi }, fix: { autoRotate: o.autoRotate, straighten: o.straighten, crop: o.crop }, job, onPage: ch }) } finally { signal.removeEventListener('abort', stop) }

@@ -146,7 +146,7 @@ pub fn process(jpeg: &[u8], o: Opts) -> Result<(Vec<u8>, Report), String> {
 #[cfg(test)]
 mod tests {
   use super::*;
-  fn fixture(name: &str) -> RgbImage { image::open(format!("{}/tests/fixtures/{name}.jpg", env!("CARGO_MANIFEST_DIR"))).unwrap().to_rgb8() }
+  fn fixture(name: &str) -> RgbImage { image::open(format!("{}/src/tools/bulk_scanner/tests/fixtures/{name}.jpg", env!("CARGO_MANIFEST_DIR"))).unwrap().to_rgb8() }
   fn check(name: &str, turn: u32, skew: f32) {
     let (q, s) = analyse(&fixture(name)).unwrap_or_else(|| panic!("{name}: no decision"));
     println!("{name}: turn {} skew {s:.2}", q * 90);
@@ -165,7 +165,7 @@ mod tests {
   #[test]
   fn processed_pages_come_out_level() {
     for name in ["skew_plus4", "skew_minus3", "upside_down_skew2", "sideways_cw", "sideways_ccw"] {
-      let bytes = std::fs::read(format!("{}/tests/fixtures/{name}.jpg", env!("CARGO_MANIFEST_DIR"))).unwrap();
+      let bytes = std::fs::read(format!("{}/src/tools/bulk_scanner/tests/fixtures/{name}.jpg", env!("CARGO_MANIFEST_DIR"))).unwrap();
       let (out, _) = process(&bytes, Opts { auto_rotate: true, straighten: true, crop: false }).unwrap();
       let (q, s) = analyse(&image::load_from_memory(&out).unwrap().to_rgb8()).unwrap();
       assert!(q == 0 && s.abs() < 0.4, "{name}: still turn {} skew {s}", q * 90);
@@ -173,7 +173,7 @@ mod tests {
   }
   #[test]
   fn flatbed_receipt_is_straightened_and_cropped() {
-    let bytes = std::fs::read(format!("{}/tests/fixtures/flatbed_receipt.jpg", env!("CARGO_MANIFEST_DIR"))).unwrap();
+    let bytes = std::fs::read(format!("{}/src/tools/bulk_scanner/tests/fixtures/flatbed_receipt.jpg", env!("CARGO_MANIFEST_DIR"))).unwrap();
     let (out, r) = process(&bytes, Opts { auto_rotate: true, straighten: true, crop: true }).unwrap();
     let (src, dst) = (image::load_from_memory(&bytes).unwrap(), image::load_from_memory(&out).unwrap());
     println!("receipt: {r:?} {}x{} -> {}x{}", src.width(), src.height(), dst.width(), dst.height());
@@ -186,7 +186,7 @@ mod tests {
   fn dump() {
     let dir = std::env::var("BS_DUMP").unwrap();
     for name in ["flatbed_receipt", "skew_plus4", "sideways_cw"] {
-      let bytes = std::fs::read(format!("{}/tests/fixtures/{name}.jpg", env!("CARGO_MANIFEST_DIR"))).unwrap();
+      let bytes = std::fs::read(format!("{}/src/tools/bulk_scanner/tests/fixtures/{name}.jpg", env!("CARGO_MANIFEST_DIR"))).unwrap();
       std::fs::write(format!("{dir}/{name}.jpg"), process(&bytes, Opts { auto_rotate: true, straighten: true, crop: true }).unwrap().0).unwrap();
     }
   }
