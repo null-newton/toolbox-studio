@@ -206,6 +206,5 @@ The repo must be public, because the in-app updater fetches `releases/latest/dow
 
 ### Update signing key
 
-Updates are verified with a minisign key pair. The public key is in `src-tauri/tauri.conf.json`. It's currently the same key pair Bulk Scanner used, so the same private key signs Toolbox Studio releases.
-Add the private key to the GitHub repo as secret `TAURI_SIGNING_PRIVATE_KEY` (file contents), plus an empty `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`. Keep a backup of the key: if it's lost, existing installs can't verify new updates.
-To switch to a key of its own, run `npx tauri signer generate -w ~/.tauri/toolbox-studio.key`, then put the new public key in `tauri.conf.json` **before the first public release**.
+Updates are verified with a minisign key pair. The public key is in `src-tauri/tauri.conf.json`. The private key lives outside the repo, at `~/.tauri/toolbox-studio.key` (no password), and is stored in the GitHub repo as secret `TAURI_SIGNING_PRIVATE_KEY`, with an empty `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`.
+Keep a backup of the key file somewhere safe (a password manager, for example). GitHub can't give the secret back, and if the key is lost, installed copies can no longer verify new updates.
