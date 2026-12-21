@@ -9,6 +9,7 @@ Tauri 2: a Rust backend (one plugin per tool) and a React + Tailwind UI (one fol
 | --- | --- |
 | **Bulk Scanner** | Scans batches of documents from AirScan/eSCL network scanners into named PDFs: LAN discovery or add-by-IP, flatbed/feeder/duplex, blank-page skipping, auto-rotate/straighten/crop, naming presets, sessions stored locally, save as PDF or ZIP. |
 | **Roster to Calendar** | Reads a team planning CSV (dates across the top, a block of rows per role), finds a person's dates, fixes date typos from the neighbouring dates, and saves them as an .ics calendar file with a chosen start/end time, location and reminder. |
+| **Git Day Summary** | Reads the last 7 days of a git project's history, keeps the commits of the chosen day, and writes one short sentence for before noon and one for after noon. Optional local LLM polish (Qwen2.5 1.5B, downloaded on first use). |
 
 ## Develop
 

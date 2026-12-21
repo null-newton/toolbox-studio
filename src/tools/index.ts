@@ -2,7 +2,8 @@
 import type { ToolDefinition } from './types'
 import { bulkScanner } from './bulk-scanner'
 import { rosterCalendar } from './roster-calendar'
+import { gitDaySummary } from './git-day-summary'
 
-export const TOOLS: ToolDefinition[] = [bulkScanner, rosterCalendar]
+export const TOOLS: ToolDefinition[] = [bulkScanner, rosterCalendar, gitDaySummary]
 
 export type { ToolDefinition }
