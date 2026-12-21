@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { FolderOpen, Loader2, Sparkles } from 'lucide-react'
 import { Channel } from '@tauri-apps/api/core'
 import { open } from '@tauri-apps/plugin-dialog'
-import { useT } from '../../shared/i18n'
+import { useLang, useT } from '../../shared/i18n'
 import { native, toolCommands } from '../../shared/native'
 import { useToolHost } from '../../shell/host'
 
@@ -12,14 +12,14 @@ const STR = {
     intro: 'Pick a git project and a date. The tool reads the last 7 days of history and keeps the commits of that day, then writes one short sentence for before noon and one for after noon.',
     select: 'Select project folder', change: 'Change folder', noFolder: 'No folder selected', date: 'Date', author: 'Whose commits', mine: 'Only my commits', any: 'Any author', llm: 'Use LLM for smoother sentences (local)', generate: 'Generate', generating: 'Generating…',
     needFolder: 'Select a project folder first.', needDesktop: 'This tool needs the desktop app (npm run app).', badDate: 'Pick a date first.',
-    noCommits: 'No commits on this day.', llmUsed: 'Sentences written by the local LLM.', llmKept: 'Used the simple rule-based sentences.', llmFailed: (e: string) => `Could not use the model, kept the simple sentences: ${e}`, commits: (n: number) => `Commits (${n})`,
+    noCommits: 'No commits on this day.', window: 'Days with commits in this window (click to pick):', noWindow: 'No commits in these 7 days for this choice.', llmUsed: 'Sentences written by the local LLM.', llmKept: 'Used the simple rule-based sentences.', llmFailed: (e: string) => `Could not use the model, kept the simple sentences: ${e}`, commits: (n: number) => `Commits (${n})`,
   },
   nl: {
     heading: 'Git-dagsamenvatting',
     intro: 'Kies een git-project en een datum. De tool leest de laatste 7 dagen geschiedenis en houdt de commits van die dag over. Je krijgt één korte zin voor voor de middag en één voor na de middag.',
     select: 'Projectmap kiezen', change: 'Andere map', noFolder: 'Geen map gekozen', date: 'Datum', author: 'Wiens commits', mine: 'Alleen mijn commits', any: 'Alle auteurs', llm: 'LLM gebruiken voor vloeiendere zinnen (lokaal)', generate: 'Genereren', generating: 'Bezig…',
     needFolder: 'Kies eerst een projectmap.', needDesktop: 'Deze tool werkt alleen in de desktopapp (npm run app).', badDate: 'Kies eerst een datum.',
-    noCommits: 'Geen commits op deze dag.', llmUsed: 'Zinnen geschreven door het lokale LLM.', llmKept: 'De eenvoudige zinnen uit regels gebruikt.', llmFailed: (e: string) => `Het model lukte niet, de eenvoudige zinnen bleven staan: ${e}`, commits: (n: number) => `Commits (${n})`,
+    noCommits: 'Geen commits op deze dag.', window: 'Dagen met commits in dit venster (klik om te kiezen):', noWindow: 'Geen commits in deze 7 dagen voor deze keuze.', llmUsed: 'Zinnen geschreven door het lokale LLM.', llmKept: 'De eenvoudige zinnen uit regels gebruikt.', llmFailed: (e: string) => `Het model lukte niet, de eenvoudige zinnen bleven staan: ${e}`, commits: (n: number) => `Commits (${n})`,
   },
 }
 
@@ -28,7 +28,7 @@ interface Settings { folder: string; date: string; author: string; llm: boolean 
 const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` }
 const DEFAULTS: Settings = { folder: '', date: today(), author: '', llm: false }
 const load = (): Settings => { try { const { mine, ...x } = JSON.parse(localStorage.getItem(KEY) ?? '{}'); return { ...DEFAULTS, ...x, author: x.author ?? (mine === false ? '*' : '') } } catch { return DEFAULTS } }
-interface Result { sentences: [string, string]; usedLlm: boolean; commits: string[]; llmError: string | null }
+interface Result { sentences: [string, string]; usedLlm: boolean; commits: string[]; llmError: string | null; days: { date: string; count: number }[] }
 
 const btn = 'inline-flex h-7 shrink-0 items-center gap-1.5 rounded-md border border-line bg-field px-2.5 text-[13px] text-fg shadow-[0_1px_0_rgb(0_0_0/0.04)] hover:bg-hover disabled:pointer-events-none disabled:opacity-40'
 const primary = 'inline-flex h-7 shrink-0 items-center gap-1.5 rounded-md bg-accent px-3 text-[13px] font-medium text-white hover:brightness-110 active:brightness-95 disabled:pointer-events-none disabled:opacity-40'
@@ -36,7 +36,7 @@ const field = 'h-7 w-full rounded-md border border-line bg-field px-2 text-[13px
 const label = 'mb-1 block text-[11px] font-semibold text-mute'
 
 export function GitDaySummary() {
-  const t = useT(STR), { setBusy } = useToolHost(), call = toolCommands('git-day-summary')
+  const t = useT(STR), { locale } = useLang(), { setBusy } = useToolHost(), call = toolCommands('git-day-summary')
   const [s, setS] = useState<Settings>(load), update = (p: Partial<Settings>) => setS((x) => ({ ...x, ...p }))
   useEffect(() => { try { localStorage.setItem(KEY, JSON.stringify(s)) } catch { /* unavailable */ } }, [s])
   const [busy, setRun] = useState(false), [status, setStatus] = useState(''), [error, setError] = useState(''), [note, setNote] = useState(''), [res, setRes] = useState<Result | null>(null), [authors, setAuthors] = useState<string[]>([])
@@ -47,14 +47,15 @@ export function GitDaySummary() {
     try { const p = await open({ directory: true, title: t.select }); if (typeof p === 'string') { update({ folder: p }); setRes(null); setError(''); setNote('') } } catch (e) { setError((e as Error).message) }
   }
 
-  async function run() {
+  async function run(picked?: string) {
     if (!native) { setError(t.needDesktop); return }
     if (!s.folder) { setError(t.needFolder); return }
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(s.date)) { setError(t.badDate); return }
+    const date = picked ?? s.date
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) { setError(t.badDate); return }
     setRun(true); setError(''); setNote(''); setStatus(''); setRes(null)
     const onStatus = new Channel<string>(); onStatus.onmessage = (m) => setStatus(m)
     try {
-      const r = await call<Result>('summarize', { repo: s.folder, date: s.date, author: s.author, llm: s.llm, onStatus })
+      const r = await call<Result>('summarize', { repo: s.folder, date, author: s.author, llm: s.llm, onStatus })
       setRes(r)
       setNote(r.llmError ? t.llmFailed(r.llmError) : s.llm ? (r.usedLlm ? t.llmUsed : t.llmKept) : '')
     } catch (e) { setError((e as Error).message) }
@@ -93,6 +94,14 @@ export function GitDaySummary() {
             {status && <span className="text-mute">{status}</span>}
             {error && <span className="text-red-500">{error}</span>}
           </div>
+          {res && (res.days.length ? (
+            <div>
+              <div className={label}>{t.window}</div>
+              <div className="flex flex-wrap gap-1.5">
+                {res.days.map((d) => <button key={d.date} disabled={busy} onClick={() => { update({ date: d.date }); void run(d.date) }} className={`rounded-full border px-2 py-0.5 text-[12px] disabled:opacity-50 ${d.date === s.date ? 'border-accent bg-sel text-fg' : 'border-line text-mute hover:border-accent hover:text-fg'}`}>{new Date(`${d.date}T00:00:00`).toLocaleDateString(locale, { weekday: 'short', day: 'numeric', month: 'short' })} <span className="font-medium">{d.count}</span></button>)}
+              </div>
+            </div>
+          ) : <p className="text-[12px] text-mute">{t.noWindow}</p>)}
         </section>
         {res && (
           <section className="flex max-w-2xl flex-col gap-3 rounded-lg border border-line bg-panel p-4">

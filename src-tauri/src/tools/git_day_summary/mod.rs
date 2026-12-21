@@ -16,10 +16,13 @@ pub fn plugin<R: Runtime>() -> TauriPlugin<R> {
 
 #[derive(Clone)]
 struct Commit { time: String, subject: String }
-struct Summary { halves: [Vec<Commit>; 2], sentences: [String; 2] }
+struct Summary { halves: [Vec<Commit>; 2], sentences: [String; 2], days: Vec<(String, usize)> }
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
-struct Done { sentences: [String; 2], used_llm: bool, commits: Vec<String>, llm_error: Option<String> }
+struct DayCount { date: String, count: usize }
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Done { sentences: [String; 2], used_llm: bool, commits: Vec<String>, llm_error: Option<String>, days: Vec<DayCount> }
 
 // Run git in a repo and return trimmed stdout, or the first stderr line.
 fn git(repo: &str, args: &[&str]) -> Result<String, String> {
@@ -61,20 +64,23 @@ fn since_of(date: &str) -> Result<String, String> { let day = NaiveDate::parse_f
 fn summarize_repo(repo: &str, date: &str, author: &str) -> Result<Summary, String> {
   let since = since_of(date)?;
   let who = match author { "*" => String::new(), "" => git(repo, &["config", "user.email"]).or_else(|_| git(repo, &["config", "user.name"])).unwrap_or_default().to_lowercase(), a => a.to_lowercase() };
-  let log = git(repo, &["log", &format!("--since={since}"), "--format=%aI%x1f%an%x1f%ae%x1f%s"]).map_err(|e| format!("Cannot read git history: {e}"))?;
+  let log = git(repo, &["log", "--all", &format!("--since={since}"), "--format=%aI%x1f%an%x1f%ae%x1f%s"]).map_err(|e| format!("Cannot read git history: {e}"))?;
   let mut halves: [Vec<Commit>; 2] = [vec![], vec![]];
+  let mut counts: std::collections::BTreeMap<String, usize> = std::collections::BTreeMap::new();
   for line in log.lines().filter(|l| !l.is_empty()) {
     let mut f = line.splitn(4, '\x1f');
     let (iso, name, email, subject) = (f.next().unwrap_or(""), f.next().unwrap_or(""), f.next().unwrap_or(""), f.next().unwrap_or(""));
     let Ok(dt) = DateTime::parse_from_rfc3339(iso) else { continue };
     let local = dt.with_timezone(&Local);
-    if local.format("%Y-%m-%d").to_string() != date { continue }
     if !who.is_empty() && !name.to_lowercase().contains(&who) && !email.to_lowercase().contains(&who) { continue }
+    let day = local.format("%Y-%m-%d").to_string();
+    *counts.entry(day.clone()).or_insert(0) += 1;
+    if day != date { continue }
     let hour: u32 = local.format("%H").to_string().parse().unwrap_or(12);
     halves[if hour < 12 { 0 } else { 1 }].push(Commit { time: local.format("%H:%M").to_string(), subject: subject.to_string() });
   }
   let sentences = [sentence("Before noon", &halves[0]), sentence("After noon", &halves[1])];
-  Ok(Summary { halves, sentences })
+  Ok(Summary { halves, sentences, days: counts.into_iter().collect() })
 }
 
 fn models_dir() -> PathBuf {
@@ -169,7 +175,7 @@ fn run_job(repo: String, date: String, author: String, llm: bool, status: &dyn F
   } else { (s.sentences.clone(), false, None) };
   let mut commits: Vec<&Commit> = s.halves.iter().flatten().collect();
   commits.sort_by(|a, b| a.time.cmp(&b.time));
-  Ok(Done { sentences, used_llm, commits: commits.iter().map(|c| format!("{}  {}", c.time, c.subject)).collect(), llm_error })
+  Ok(Done { sentences, used_llm, commits: commits.iter().map(|c| format!("{}  {}", c.time, c.subject)).collect(), llm_error, days: s.days.iter().map(|(date, count)| DayCount { date: date.clone(), count: *count }).collect() })
 }
 
 // Runs the summary in the background so the window stays responsive; progress text goes over the channel.
@@ -183,7 +189,7 @@ async fn summarize(repo: String, date: String, author: String, llm: bool, on_sta
 async fn authors(repo: String, date: String) -> Result<Vec<String>, String> {
   tauri::async_runtime::spawn_blocking(move || {
     let since = since_of(&date)?;
-    let log = git(&repo, &["log", &format!("--since={since}"), "--format=%an"]).map_err(|e| format!("Cannot read git history: {e}"))?;
+    let log = git(&repo, &["log", "--all", &format!("--since={since}"), "--format=%an"]).map_err(|e| format!("Cannot read git history: {e}"))?;
     let mut names: Vec<String> = vec![];
     for n in log.lines().map(str::trim).filter(|n| !n.is_empty()) { if !names.iter().any(|x| x.eq_ignore_ascii_case(n)) { names.push(n.to_string()) } }
     names.sort_by_key(|n| n.to_lowercase()); Ok(names)
@@ -203,3 +209,5 @@ mod tests {
     assert_eq!(sentence("After noon", &[c("add day summary"), c("add day summary"), c("bump deps")]), "After noon I worked on day summary and deps.");
   }
 }
+
+
