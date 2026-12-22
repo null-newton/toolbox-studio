@@ -48,15 +48,15 @@ fn clean(s: &str) -> String {
 }
 
 // Build one short sentence from the commits of a half day.
-fn sentence(when: &str, items: &[Commit]) -> String {
-  if items.is_empty() { return format!("{when} I made no commits.") }
+fn sentence(items: &[Commit]) -> String {
+  if items.is_empty() { return "I made no commits.".to_string() }
   let mut subs: Vec<String> = items.iter().map(|i| clean(&i.subject)).collect();
   subs.sort(); subs.dedup();
   let uniq: Vec<&String> = subs.iter().filter(|s| !subs.iter().any(|o| o != *s && words(s).iter().all(|w| words(o).iter().any(|x| x.contains(w.as_str()))))).collect();
   let shown: Vec<String> = uniq.iter().take(4).map(|s| { let mut c = s.chars(); match c.next() { Some(f) => f.to_lowercase().collect::<String>() + c.as_str(), None => String::new() } }).collect();
   let more = uniq.len().saturating_sub(shown.len());
   let list = if shown.len() < 2 { shown.join("") } else { format!("{} and {}", shown[..shown.len() - 1].join(", "), shown.last().unwrap()) };
-  format!("{when} I worked on {list}{}.", if more > 0 { format!(" (and {more} more)") } else { String::new() })
+  format!("Worked on {list}{}.", if more > 0 { format!(" (and {more} more)") } else { String::new() })
 }
 
 // First day of the 7-day history window that ends on the selected date.
@@ -81,7 +81,7 @@ fn summarize_repo(repo: &str, date: &str, author: &str) -> Result<Summary, Strin
     let hour: u32 = local.format("%H").to_string().parse().unwrap_or(12);
     halves[if hour < 12 { 0 } else { 1 }].push(Commit { time: local.format("%H:%M").to_string(), subject: subject.to_string() });
   }
-  let sentences = [sentence("Before noon", &halves[0]), sentence("After noon", &halves[1])];
+  let sentences = [sentence(&halves[0]), sentence(&halves[1])];
   Ok(Summary { halves, sentences, days: counts.into_iter().collect() })
 }
 
@@ -206,9 +206,9 @@ mod tests {
 
   #[test] fn sentence_lists_and_counts() {
     let c = |s: &str| Commit { time: "09:00".into(), subject: s.into() };
-    assert_eq!(sentence("Before noon", &[]), "Before noon I made no commits.");
-    assert_eq!(sentence("Before noon", &[c("fix parser"), c("add parser tests")]), "Before noon I worked on parser tests.");
-    assert_eq!(sentence("After noon", &[c("add day summary"), c("add day summary"), c("bump deps")]), "After noon I worked on day summary and deps.");
+    assert_eq!(sentence(&[]), "I made no commits.");
+    assert_eq!(sentence(&[c("fix parser"), c("add parser tests")]), "Worked on parser tests.");
+    assert_eq!(sentence(&[c("add day summary"), c("add day summary"), c("bump deps")]), "Worked on day summary and deps.");
   }
 }
 

@@ -12,21 +12,21 @@ const STR = {
     intro: 'Pick a git project and a date. The tool reads the last 7 days of history and keeps the commits of that day, then writes one short sentence for before noon and one for after noon.',
     select: 'Select project folder', change: 'Change folder', noFolder: 'No folder selected', date: 'Date', author: 'Whose commits', mine: 'Only my commits', any: 'Any author', llm: 'Use LLM for smoother sentences (local)', generate: 'Generate', generating: 'Generating…',
     needFolder: 'Select a project folder first.', needDesktop: 'This tool needs the desktop app (npm run app).', badDate: 'Pick a date first.',
-    noCommits: 'No commits on this day.', window: 'Days with commits in this window (click to pick):', noWindow: 'No commits in these 7 days for this choice.', llmUsed: 'Sentences written by the local LLM.', llmKept: 'Used the simple rule-based sentences.', llmFailed: (e: string) => `Could not use the model, kept the simple sentences: ${e}`, commits: (n: number) => `Commits (${n})`,
+    noCommits: 'No commits on this day.', window: 'Days with commits in this window (click to pick):', noWindow: 'No commits in these 7 days for this choice.', llmUsed: 'Sentences written by the local LLM.', llmKept: 'Used the simple rule-based sentences.', llmFailed: (e: string) => `Could not use the model, kept the simple sentences: ${e}`, commits: (n: number) => `Commits (${n})`, beforeNoon: 'Before noon', afterNoon: 'After noon', workedOn: 'Show "Worked on"',
   },
   nl: {
     heading: 'Git-dagsamenvatting',
     intro: 'Kies een git-project en een datum. De tool leest de laatste 7 dagen geschiedenis en houdt de commits van die dag over. Je krijgt één korte zin voor voor de middag en één voor na de middag.',
     select: 'Projectmap kiezen', change: 'Andere map', noFolder: 'Geen map gekozen', date: 'Datum', author: 'Wiens commits', mine: 'Alleen mijn commits', any: 'Alle auteurs', llm: 'LLM gebruiken voor vloeiendere zinnen (lokaal)', generate: 'Genereren', generating: 'Bezig…',
     needFolder: 'Kies eerst een projectmap.', needDesktop: 'Deze tool werkt alleen in de desktopapp (npm run app).', badDate: 'Kies eerst een datum.',
-    noCommits: 'Geen commits op deze dag.', window: 'Dagen met commits in dit venster (klik om te kiezen):', noWindow: 'Geen commits in deze 7 dagen voor deze keuze.', llmUsed: 'Zinnen geschreven door het lokale LLM.', llmKept: 'De eenvoudige zinnen uit regels gebruikt.', llmFailed: (e: string) => `Het model lukte niet, de eenvoudige zinnen bleven staan: ${e}`, commits: (n: number) => `Commits (${n})`,
+    noCommits: 'Geen commits op deze dag.', window: 'Dagen met commits in dit venster (klik om te kiezen):', noWindow: 'Geen commits in deze 7 dagen voor deze keuze.', llmUsed: 'Zinnen geschreven door het lokale LLM.', llmKept: 'De eenvoudige zinnen uit regels gebruikt.', llmFailed: (e: string) => `Het model lukte niet, de eenvoudige zinnen bleven staan: ${e}`, commits: (n: number) => `Commits (${n})`, beforeNoon: 'Voor de middag', afterNoon: 'Na de middag', workedOn: 'Toon "Worked on"',
   },
 }
 
 const KEY = 'git-day-summary:v1'
-interface Settings { folder: string; date: string; author: string; llm: boolean }
+interface Settings { folder: string; date: string; author: string; llm: boolean; workedOn: boolean }
 const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` }
-const DEFAULTS: Settings = { folder: '', date: today(), author: '', llm: false }
+const DEFAULTS: Settings = { folder: '', date: today(), author: '', llm: false, workedOn: true }
 const load = (): Settings => { try { const { mine, ...x } = JSON.parse(localStorage.getItem(KEY) ?? '{}'); return { ...DEFAULTS, ...x, author: x.author ?? (mine === false ? '*' : '') } } catch { return DEFAULTS } }
 interface Result { sentences: [string, string]; usedLlm: boolean; commits: string[]; llmError: string | null; days: { date: string; count: number }[] }
 
@@ -105,7 +105,11 @@ export function GitDaySummary() {
         </section>
         {res && (
           <section className="flex max-w-2xl flex-col gap-3 rounded-lg border border-line bg-panel p-4">
-            {res.sentences.map((x, i) => <p key={i} className="text-[15px]">{x}</p>)}
+            {res.sentences.map((x, i) => <div key={i}>
+              <div className={label}>{i ? `${t.afterNoon}:` : `${t.beforeNoon}:`}</div>
+              <p className="select-text text-[15px]">{s.workedOn ? x : x.replace(/^(I\s+)?worked on\s+/i, '')}</p>
+            </div>)}
+            <label className="flex items-center gap-2 text-[12px] text-mute"><input type="checkbox" className="accent-accent" checked={s.workedOn} onChange={(e) => update({ workedOn: e.target.checked })} />{t.workedOn}</label>
             {note && <p className="text-[12px] text-mute">{note}</p>}
             <div>
               <div className={label}>{t.commits(res.commits.length)}</div>
