@@ -51,15 +51,17 @@ export function App() {
           </button>
         ) })}
         <div className="flex-1" />
-        {upd.state.kind === 'ready' && <button className="flex size-9 items-center justify-center rounded-lg bg-accent text-white hover:brightness-110 disabled:opacity-40" title={anyBusy ? t.busy : `${t.update(upd.state.update.version)} — ${t.updateHint}`} disabled={anyBusy} onClick={() => void upd.install()}><Download className="size-[18px]" /></button>}
-        {upd.state.kind === 'installing' && <span className="flex size-9 items-center justify-center text-accent" title={`${t.updating}${upd.state.pct !== null ? ` ${upd.state.pct}%` : ''}`}><Loader2 className="size-[18px] animate-spin" /></span>}
-        {upd.state.kind === 'error' && <button className="flex size-9 items-center justify-center rounded-lg text-red-500 hover:bg-hover" title={`${t.updateFail}: ${upd.state.text}`} onClick={upd.dismiss}><Download className="size-[18px]" /></button>}
         <button className="flex h-7 w-9 items-center justify-center rounded-md text-[11px] font-semibold uppercase text-mute hover:bg-hover hover:text-fg" title={lang === 'en' ? 'Nederlands' : 'English'} onClick={() => setLang(lang === 'en' ? 'nl' : 'en')}>{lang}</button>
       </nav>
 
       <main className="relative min-w-0 flex-1">
         {!tool && <Home t={t} lang={lang} version={upd.version} onOpen={open} />}
         {opened.map((id) => { const x = TOOLS.find((y) => y.id === id); return x && <ToolSlot key={id} tool={x} active={id === current} setBusy={hosts[id]} loading={t.loading} /> })}
+        <div className="pointer-events-none absolute bottom-3 right-3 z-10 flex items-center gap-2">
+          {upd.state.kind === 'ready' && <button className="pointer-events-auto flex items-center gap-2 rounded-lg bg-accent px-3 py-2 font-medium text-white hover:brightness-110 disabled:opacity-40" title={anyBusy ? t.busy : t.updateHint} disabled={anyBusy} onClick={() => void upd.install()}><Download className="size-4" />{t.update(upd.state.update.version)}</button>}
+          {upd.state.kind === 'installing' && <span className="pointer-events-auto flex items-center gap-2 rounded-lg bg-panel px-3 py-2 text-accent" title={t.updating}><Loader2 className="size-4 animate-spin" />{t.updating}{upd.state.pct !== null ? ` ${upd.state.pct}%` : ''}</span>}
+          {upd.state.kind === 'error' && <button className="pointer-events-auto flex items-center gap-2 rounded-lg border border-line bg-panel px-3 py-2 text-red-500 hover:bg-hover" title={upd.state.text} onClick={upd.dismiss}><Download className="size-4" />{t.updateFail}</button>}
+        </div>
       </main>
     </div>
   )

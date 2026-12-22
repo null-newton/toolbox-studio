@@ -26,7 +26,9 @@ struct Done { sentences: [String; 2], used_llm: bool, commits: Vec<String>, llm_
 
 // Run git in a repo and return trimmed stdout, or the first stderr line.
 fn git(repo: &str, args: &[&str]) -> Result<String, String> {
-  let out = Command::new("git").arg("-C").arg(repo).args(args).output().map_err(|e| e.to_string())?;
+  let mut cmd = Command::new("git");
+  #[cfg(windows)] { use std::os::windows::process::CommandExt; cmd.creation_flags(0x0800_0000); }
+  let out = cmd.arg("-C").arg(repo).args(args).output().map_err(|e| e.to_string())?;
   if out.status.success() { Ok(String::from_utf8_lossy(&out.stdout).trim().to_string()) } else { Err(String::from_utf8_lossy(&out.stderr).lines().next().unwrap_or("git failed").to_string()) }
 }
 
