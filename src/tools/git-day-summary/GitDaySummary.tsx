@@ -12,14 +12,14 @@ const STR = {
     intro: 'Pick a git project and a date. The tool reads the last 7 days of history and keeps the commits of that day, then writes one short sentence for before noon and one for after noon.',
     select: 'Select project folder', change: 'Change folder', noFolder: 'No folder selected', date: 'Date', author: 'Whose commits', mine: 'Only my commits', any: 'Any author', llm: 'Use LLM for smoother sentences (local)', generate: 'Generate', generating: 'Generating…',
     needFolder: 'Select a project folder first.', needDesktop: 'This tool needs the desktop app (npm run app).', badDate: 'Pick a date first.',
-    noCommits: 'No commits on this day.', window: 'Days with commits in this window (click to pick):', noWindow: 'No commits in these 7 days for this choice.', llmUsed: 'Sentences written by the local LLM.', llmKept: 'Used the simple rule-based sentences.', llmFailed: (e: string) => `Could not use the model, kept the simple sentences: ${e}`, commits: (n: number) => `Commits (${n})`, beforeNoon: 'Before noon', afterNoon: 'After noon', workedOn: 'Show "Worked on"',
+    noCommits: 'No commits on this day.', window: 'Days with commits in this window (click to pick):', noWindow: 'No commits in these 7 days for this choice.', llmUsed: 'Sentences written by the local LLM.', llmKept: 'Used the simple rule-based sentences.', llmFailed: (e: string) => `Could not use the model, kept the simple sentences: ${e}`, commits: (n: number) => `Commits (${n})`, beforeNoon: 'Before noon', afterNoon: 'After noon', workedOn: 'Show "Worked on"', stashes: (n: number) => `Stashes created (${n})`, noStashes: 'No stashes on this day.',
   },
   nl: {
     heading: 'Git-dagsamenvatting',
     intro: 'Kies een git-project en een datum. De tool leest de laatste 7 dagen geschiedenis en houdt de commits van die dag over. Je krijgt één korte zin voor voor de middag en één voor na de middag.',
     select: 'Projectmap kiezen', change: 'Andere map', noFolder: 'Geen map gekozen', date: 'Datum', author: 'Wiens commits', mine: 'Alleen mijn commits', any: 'Alle auteurs', llm: 'LLM gebruiken voor vloeiendere zinnen (lokaal)', generate: 'Genereren', generating: 'Bezig…',
     needFolder: 'Kies eerst een projectmap.', needDesktop: 'Deze tool werkt alleen in de desktopapp (npm run app).', badDate: 'Kies eerst een datum.',
-    noCommits: 'Geen commits op deze dag.', window: 'Dagen met commits in dit venster (klik om te kiezen):', noWindow: 'Geen commits in deze 7 dagen voor deze keuze.', llmUsed: 'Zinnen geschreven door het lokale LLM.', llmKept: 'De eenvoudige zinnen uit regels gebruikt.', llmFailed: (e: string) => `Het model lukte niet, de eenvoudige zinnen bleven staan: ${e}`, commits: (n: number) => `Commits (${n})`, beforeNoon: 'Voor de middag', afterNoon: 'Na de middag', workedOn: 'Toon "Worked on"',
+    noCommits: 'Geen commits op deze dag.', window: 'Dagen met commits in dit venster (klik om te kiezen):', noWindow: 'Geen commits in deze 7 dagen voor deze keuze.', llmUsed: 'Zinnen geschreven door het lokale LLM.', llmKept: 'De eenvoudige zinnen uit regels gebruikt.', llmFailed: (e: string) => `Het model lukte niet, de eenvoudige zinnen bleven staan: ${e}`, commits: (n: number) => `Commits (${n})`, beforeNoon: 'Voor de middag', afterNoon: 'Na de middag', workedOn: 'Toon "Worked on"', stashes: (n: number) => `Gemaakte stashes (${n})`, noStashes: 'Geen stashes op deze dag.',
   },
 }
 
@@ -28,7 +28,7 @@ interface Settings { folder: string; date: string; author: string; llm: boolean;
 const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` }
 const DEFAULTS: Settings = { folder: '', date: today(), author: '', llm: false, workedOn: true }
 const load = (): Settings => { try { const { mine, ...x } = JSON.parse(localStorage.getItem(KEY) ?? '{}'); return { ...DEFAULTS, ...x, author: x.author ?? (mine === false ? '*' : '') } } catch { return DEFAULTS } }
-interface Result { sentences: [string, string]; usedLlm: boolean; commits: string[]; llmError: string | null; days: { date: string; count: number }[] }
+interface Result { sentences: [string, string]; usedLlm: boolean; commits: string[]; stashes: string[]; llmError: string | null; days: { date: string; count: number }[] }
 
 const btn = 'inline-flex h-7 shrink-0 items-center gap-1.5 rounded-md border border-line bg-field px-2.5 text-[13px] text-fg shadow-[0_1px_0_rgb(0_0_0/0.04)] hover:bg-hover disabled:pointer-events-none disabled:opacity-40'
 const primary = 'inline-flex h-7 shrink-0 items-center gap-1.5 rounded-md bg-accent px-3 text-[13px] font-medium text-white hover:brightness-110 active:brightness-95 disabled:pointer-events-none disabled:opacity-40'
@@ -114,6 +114,10 @@ export function GitDaySummary() {
             <div>
               <div className={label}>{t.commits(res.commits.length)}</div>
               {res.commits.length ? <pre className="max-h-64 overflow-auto rounded-md border border-line bg-field p-3 font-mono text-[12px] text-mute">{res.commits.join('\n')}</pre> : <p className="text-mute">{t.noCommits}</p>}
+            </div>
+            <div>
+              <div className={label}>{t.stashes(res.stashes.length)}</div>
+              {res.stashes.length ? <pre className="max-h-40 overflow-auto rounded-md border border-line bg-field p-3 font-mono text-[12px] text-mute">{res.stashes.join('\n')}</pre> : <p className="text-mute">{t.noStashes}</p>}
             </div>
           </section>
         )}

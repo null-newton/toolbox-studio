@@ -13,6 +13,7 @@
     "updater:default",
     "process:allow-restart",
     "bulk-scanner:default",
-    "git-day-summary:default"
+    "git-day-summary:default",
+    "pwned-check:default"
   ]
 }

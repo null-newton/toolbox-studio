@@ -28,6 +28,7 @@
 html, body, #root { height: 100%; }
 body { margin: 0; overflow: hidden; background: var(--app); color: var(--fg); font-family: var(--font-sans); font-size: 13px; -webkit-font-smoothing: antialiased; cursor: default; user-select: none; }
 input, textarea, select { user-select: text; font: inherit; }
+input::-ms-reveal, input::-ms-clear { display: none; }
 button { cursor: default; }
 ::-webkit-scrollbar { width: 10px; height: 10px; }
 ::-webkit-scrollbar-thumb { background: color-mix(in srgb, var(--mute) 35%, transparent); border-radius: 10px; border: 3px solid transparent; background-clip: content-box; }

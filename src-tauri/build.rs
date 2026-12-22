@@ -7,6 +7,7 @@ fn tool(commands: &'static [&'static str]) -> InlinedPlugin { InlinedPlugin::new
 fn main() {
   tauri_build::try_build(Attributes::new()
     .plugin("bulk-scanner", tool(&["list_scanners", "capabilities", "scan", "cancel_scan"]))
-    .plugin("git-day-summary", tool(&["summarize", "authors"])))
+    .plugin("git-day-summary", tool(&["summarize", "authors"]))
+    .plugin("pwned-check", tool(&["check_password", "check_breach", "check_email_free", "check_account"])))
   .expect("failed to run tauri-build")
 }

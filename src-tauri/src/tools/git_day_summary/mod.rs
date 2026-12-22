@@ -16,13 +16,14 @@ pub fn plugin<R: Runtime>() -> TauriPlugin<R> {
 
 #[derive(Clone)]
 struct Commit { time: String, subject: String }
-struct Summary { halves: [Vec<Commit>; 2], sentences: [String; 2], days: Vec<(String, usize)> }
+struct Stash { time: String, message: String }
+struct Summary { halves: [Vec<Commit>; 2], sentences: [String; 2], days: Vec<(String, usize)>, stashes: Vec<Stash> }
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct DayCount { date: String, count: usize }
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
-struct Done { sentences: [String; 2], used_llm: bool, commits: Vec<String>, llm_error: Option<String>, days: Vec<DayCount> }
+struct Done { sentences: [String; 2], used_llm: bool, commits: Vec<String>, stashes: Vec<String>, llm_error: Option<String>, days: Vec<DayCount> }
 
 // Run git in a repo and return trimmed stdout, or the first stderr line.
 fn git(repo: &str, args: &[&str]) -> Result<String, String> {
@@ -59,6 +60,19 @@ fn sentence(items: &[Commit]) -> String {
   format!("Worked on {list}{}.", if more > 0 { format!(" (and {more} more)") } else { String::new() })
 }
 
+// Merge commits and merge-like subjects ("Merge branch 'a' into b", "Merge pull request …") carry no work of their own.
+fn is_merge(s: &str) -> bool { s.trim().to_lowercase().starts_with("merge ") }
+
+// Stash entries that are only git's index or untracked-file snapshots, not real stashed work.
+fn skip_stash(msg: &str) -> bool { let l = msg.to_lowercase(); l.starts_with("index on ") || l.starts_with("untracked files on ") }
+
+// Turn a stash message ("WIP on main: abc1234 fix login" or "On main: note") into a plain subject.
+fn stash_subject(msg: &str) -> String {
+  let rest = msg.split_once(": ").map(|(_, r)| r).unwrap_or(msg);
+  let rest = rest.split_once(' ').filter(|(h, _)| h.len() >= 7 && h.chars().all(|c| c.is_ascii_hexdigit())).map(|(_, r)| r).unwrap_or(rest);
+  clean(rest)
+}
+
 // First day of the 7-day history window that ends on the selected date.
 fn since_of(date: &str) -> Result<String, String> { let day = NaiveDate::parse_from_str(date, "%Y-%m-%d").map_err(|_| "Pick a date as YYYY-MM-DD".to_string())?; Ok((day - chrono::Duration::days(6)).format("%Y-%m-%d").to_string()) }
 
@@ -72,6 +86,7 @@ fn summarize_repo(repo: &str, date: &str, author: &str) -> Result<Summary, Strin
   for line in log.lines().filter(|l| !l.is_empty()) {
     let mut f = line.splitn(4, '\x1f');
     let (iso, name, email, subject) = (f.next().unwrap_or(""), f.next().unwrap_or(""), f.next().unwrap_or(""), f.next().unwrap_or(""));
+    if is_merge(subject) { continue }
     let Ok(dt) = DateTime::parse_from_rfc3339(iso) else { continue };
     let local = dt.with_timezone(&Local);
     if !who.is_empty() && !name.to_lowercase().contains(&who) && !email.to_lowercase().contains(&who) { continue }
@@ -81,8 +96,27 @@ fn summarize_repo(repo: &str, date: &str, author: &str) -> Result<Summary, Strin
     let hour: u32 = local.format("%H").to_string().parse().unwrap_or(12);
     halves[if hour < 12 { 0 } else { 1 }].push(Commit { time: local.format("%H:%M").to_string(), subject: subject.to_string() });
   }
+  let mut stashes: Vec<Stash> = vec![];
+  if let Ok(list) = git(repo, &["stash", "list", "--format=%cI%x1f%an%x1f%ae%x1f%gs"]) {
+    for line in list.lines().filter(|l| !l.is_empty()) {
+      let mut f = line.splitn(4, '\x1f');
+      let (iso, name, email, msg) = (f.next().unwrap_or(""), f.next().unwrap_or(""), f.next().unwrap_or(""), f.next().unwrap_or(""));
+      if skip_stash(msg) { continue }
+      let Ok(dt) = DateTime::parse_from_rfc3339(iso) else { continue };
+      let local = dt.with_timezone(&Local);
+      if !who.is_empty() && !name.to_lowercase().contains(&who) && !email.to_lowercase().contains(&who) { continue }
+      if local.format("%Y-%m-%d").to_string() != date { continue }
+      let subject = stash_subject(msg);
+      if is_merge(&subject) { continue }
+      let time = local.format("%H:%M").to_string();
+      let hour: u32 = local.format("%H").to_string().parse().unwrap_or(12);
+      halves[if hour < 12 { 0 } else { 1 }].push(Commit { time: time.clone(), subject });
+      stashes.push(Stash { time, message: msg.to_string() });
+    }
+  }
+  stashes.sort_by(|a, b| a.time.cmp(&b.time));
   let sentences = [sentence(&halves[0]), sentence(&halves[1])];
-  Ok(Summary { halves, sentences, days: counts.into_iter().collect() })
+  Ok(Summary { halves, sentences, days: counts.into_iter().collect(), stashes })
 }
 
 fn models_dir() -> PathBuf {
@@ -158,8 +192,8 @@ fn generate(model_path: &PathBuf, prompt: &str, status: &dyn Fn(&str)) -> Result
 fn polish(s: &Summary, status: &dyn Fn(&str)) -> Result<[String; 2], String> {
   if s.halves[0].is_empty() && s.halves[1].is_empty() { return Ok(s.sentences.clone()) }
   let path = ensure_model(status)?;
-  let list = |i: usize| if s.halves[i].is_empty() { "- (no commits)".to_string() } else { s.halves[i].iter().map(|c| format!("- {}", c.subject)).collect::<Vec<_>>().join("\n") };
-  let prompt = format!("<|im_start|>system\nYou rewrite work summaries into short first-person sentences.<|im_end|>\n<|im_start|>user\nRewrite these two work summaries as two short first-person sentences.\nReply with exactly two lines that start with \"Before noon:\" and \"After noon:\". Add nothing else. Use only what the commits say.\n\nCommits before noon:\n{}\n\nCommits after noon:\n{}\n\nDraft:\nBefore noon: {}\nAfter noon: {}\n<|im_end|>\n<|im_start|>assistant\n", list(0), list(1), s.sentences[0], s.sentences[1]);
+  let list = |i: usize| if s.halves[i].is_empty() { "- (nothing)".to_string() } else { s.halves[i].iter().map(|c| format!("- {}", c.subject)).collect::<Vec<_>>().join("\n") };
+  let prompt = format!("<|im_start|>system\nYou rewrite work summaries into short first-person sentences.<|im_end|>\n<|im_start|>user\nRewrite these two work summaries as two short first-person sentences.\nReply with exactly two lines that start with \"Before noon:\" and \"After noon:\". Add nothing else. Use only what the commits and stashes say.\n\nCommits and stashes before noon:\n{}\n\nCommits and stashes after noon:\n{}\n\nDraft:\nBefore noon: {}\nAfter noon: {}\n<|im_end|>\n<|im_start|>assistant\n", list(0), list(1), s.sentences[0], s.sentences[1]);
   let raw = generate(&path, &prompt, status)?;
   let get = |w: &str| raw.lines().find_map(|l| { let l = l.trim(); (l.len() >= w.len() && l[..w.len()].eq_ignore_ascii_case(w)).then(|| l[w.len()..].trim_start_matches([' ', ':']).trim().trim_matches(['"', '\'']).to_string()).filter(|s| !s.is_empty()) });
   let llm = [get("before noon"), get("after noon")];
@@ -177,7 +211,7 @@ fn run_job(repo: String, date: String, author: String, llm: bool, status: &dyn F
   } else { (s.sentences.clone(), false, None) };
   let mut commits: Vec<&Commit> = s.halves.iter().flatten().collect();
   commits.sort_by(|a, b| a.time.cmp(&b.time));
-  Ok(Done { sentences, used_llm, commits: commits.iter().map(|c| format!("{}  {}", c.time, c.subject)).collect(), llm_error, days: s.days.iter().map(|(date, count)| DayCount { date: date.clone(), count: *count }).collect() })
+  Ok(Done { sentences, used_llm, commits: commits.iter().map(|c| format!("{}  {}", c.time, c.subject)).collect(), stashes: s.stashes.iter().map(|x| format!("{}  {}", x.time, x.message)).collect(), llm_error, days: s.days.iter().map(|(date, count)| DayCount { date: date.clone(), count: *count }).collect() })
 }
 
 // Runs the summary in the background so the window stays responsive; progress text goes over the channel.
@@ -203,6 +237,25 @@ mod tests {
   use super::*;
 
   #[test] fn cleans_verbs() { assert_eq!(clean("fix: login button"), "login button"); assert_eq!(clean("Add search"), "search"); assert_eq!(clean("fixing layout"), "fixing layout"); assert_eq!(clean("wip"), "wip") }
+
+  #[test] fn skips_merges() {
+    assert!(is_merge("Merge branch 'upcoming/v9-0' into bugfix/fix-rebinded-toggle-crouch"));
+    assert!(is_merge("merge pull request #4 from x/y"));
+    assert!(!is_merge("fix merge conflict in parser"));
+  }
+
+  #[test] fn skips_index_and_untracked_stashes() {
+    assert!(skip_stash("index on upcoming/v9-0: 73bd21b833 Merge branch"));
+    assert!(skip_stash("Untracked files on main: abc1234 wip"));
+    assert!(!skip_stash("WIP on main: abc1234 fix login"));
+    assert!(!skip_stash("On main: quick save"));
+  }
+
+  #[test] fn cleans_stash_subjects() {
+    assert_eq!(stash_subject("WIP on main: abc1234 fix login"), "login");
+    assert_eq!(stash_subject("On feature/x: quick save"), "quick save");
+    assert_eq!(stash_subject("plain"), "plain");
+  }
 
   #[test] fn sentence_lists_and_counts() {
     let c = |s: &str| Commit { time: "09:00".into(), subject: s.into() };
